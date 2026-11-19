@@ -9,3 +9,9 @@ build/
 .coverage
 htmlcov/
 .pytest_cache/
+
+# Internal Development Tooling & Byzantine Review Sentinels
+*review_consensus*
+*byzantine*
+consensus_reports/
+scratch/
