@@ -14,34 +14,33 @@
 
 **ZeroLeak** is an ultra-fast, zero-external-dependency, reversible de-identification and security sanitization proxy for autonomous AI agents and LLM gateways.
 
-Pairs directly with **ZeroMCP**, **HyperGate**, and **AgentTrace** to eliminate the primary enterprise compliance blocker (**HIPAA, GDPR, SOC 2, PCI-DSS**) by guaranteeing that sensitive real-world entities never cross the network boundary to frontier model APIs:
+Pairs directly with **ZeroMCP**, **HyperGate**, and **AgentTrace** to help satisfy enterprise compliance requirements (**HIPAA, GDPR, SOC 2, PCI-DSS**) for matches detected by active rules in `enforce` mode so sensitive entities do not cross the network boundary to frontier model APIs:
 
-* **Pre-Inference Reversible Tokenization**: Intercepts user prompts, tool arguments, and context, replacing sensitive PII (emails, phone numbers, SSNs, credit cards, IP addresses, crypto addresses) and security credentials (AWS keys, GitHub PATs, OpenAI keys, Stripe secrets, JWTs, Bearer tokens) with deterministic, type-aware synthetic tokens (e.g. `[EMAIL_1]`, `[API_KEY_1]`).
-* **Ephemeral In-Memory Token Vault**: Manages an isolated, cryptographically salted session vault pairing synthetic tokens with original raw values with **zero disk leakage**.
-* **Post-Inference Restitution**: Intercepts the LLM's response or downstream tool-call parameters, deterministically restoring the original sensitive values before presenting them to the user or executing on internal backends.
-* **Inter-Agent Prompt-Injection Firewall**: Sanitizes untrusted tool outputs (e.g., web scrapes, untrusted DB rows) to neutralize indirect prompt injection payloads before they cross subagent boundaries.
+* **Pre-Inference Reversible Tokenization**: In `mode="enforce"`, intercepts user prompts, structured objects (values and string keys), and tool arguments, replacing detected PII (emails, phone numbers, SSNs, credit cards, IPv4/IPv6 addresses, crypto addresses) and security credentials (AWS keys, GitHub PATs, OpenAI keys, Stripe secrets, JWTs, Bearer tokens, high-entropy secrets) with deterministic, type-aware synthetic tokens (e.g. `[EMAIL_1]`, `[API_KEY_1]`), while safely escaping pre-existing token-shaped literals (`[LITERAL_TOKEN_N]`).
+* **Ephemeral In-Memory Token Vault**: Manages a RAM-only, cryptographically salted session vault pairing synthetic tokens with original raw values; ZeroLeak never writes vault mappings to disk (`zero_disk_leakage = true` for vault storage; host OS swap encryption, core-dump limits, and application logging hygiene remain the operator's responsibility).
+* **Post-Inference Restitution**: Restores synthetic tokens in single-pass $O(n)$ time inside a locked expiry-checked lookup, preserving literal-escaped strings safely without re-expanding forged tokens.
+* **Inter-Agent Prompt-Injection Firewall**: Sanitizes untrusted tool outputs (including nested strings and dictionary string keys) to defang indirect prompt injection payloads, zero-width hiding characters, and markdown exfiltration tags before they cross subagent boundaries.
 
 ### Benchmark Performance
 
-Evaluated across 2,000 iterations (Apple Silicon M-series & POSIX x86):
+Measured via `python3 benchmarks/benchmark.py` on **Darwin arm64 | Python 3.12.2**:
 
-| Implementation / Payload | Content | $p_{50}$ Latency | $p_{90}$ Latency | $p_{99}$ Latency | Throughput | Overhead Budget |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
-| **ZeroLeak Small (160 B)** | SSN + Email + API Key + IPv4 | **43.9 µs** | 50.7 µs | 89.8 µs | **~22,700 req/sec** | $< 0.5\text{ ms}$ (✅ 11x headroom) |
-| **ZeroLeak Medium (~1.2 KB)** | Multi-turn text with 10+ sensitive entities | **209.5 µs** | 230.3 µs | 310.6 µs | **~4.2 MB/sec** | $< 1.0\text{ ms}$ (✅ 4.8x headroom) |
-| **ZeroLeak Table Dump (60 KB)** | 1,000 rows / 3,000 entities ($O(M \log M)$ bisect) | **22.3 ms** | 25.1 ms | 28.4 ms | **~2.7 MB/sec** | $< 50\text{ ms}$ (✅ 2.2x headroom) |
-| **ZeroLeak Citation Unmask** | Restitutes 50 cited entities from 3,000-entity vault | **195 µs** | 230 µs | 310 µs | **~5,100 lookups/s** | $< 1.0\text{ ms}$ (✅ 5x headroom) |
-| **ZeroLeak Session Vault Roundtrip** | Full Masking + In-Memory Unmasking | **46.5 µs** | 53.8 µs | 84.3 µs | **~21,500 roundtrips/s** | $< 0.5\text{ ms}$ (✅ 10.7x headroom) |
-| **ZeroLeak Rust Native (`zeroleak`)** | Small Payload (160 B) | **< 5.0 µs** | < 8.2 µs | < 12.0 µs | **~200,000+ req/sec** | $< 0.05\text{ ms}$ (✅ 10x headroom) |
-| *Presidio / Heavy PII SDK* | *Spacy + Transformers (800MB+ model)* | *~45.0 ms* | *~72.0 ms* | *~120.0 ms* | *~20 req/sec* | *Excessive Latency Bloat* |
+| Workload | Payload | $p_{50}$ Latency | $p_{90}$ Latency | $p_{99}$ Latency | Throughput | Command |
+| :--- | :--- | :---: | :---: | :---: | :---: | :--- |
+| **Small Prompt** | 137 B (SSN + Email + Key + IPv4, 2,000 iters) | **46.5 µs** | 53.3 µs | 95.8 µs | **~21,486 req/s** | `python3 benchmarks/benchmark.py` |
+| **Medium Prompt** | 0.90 KB (Multi-PII & JWT, 2,000 iters) | **221.8 µs** | 241.0 µs | 281.5 µs | **~4.0 MB/s** | `python3 benchmarks/benchmark.py` |
+| **Large Prompt** | 9.0 KB (500 iters) | **2.12 ms** | 2.25 ms | 2.33 ms | **~4.1 MB/s** | `python3 benchmarks/benchmark.py` |
+| **Table Dump** | 1,000 rows / 3,000 entities (68.9 KB, 20 iters) | **24.85 ms** | 31.59 ms | 34.19 ms | **~2.7 MB/s** | `python3 benchmarks/benchmark.py` |
+| **Citation Unmask** | 50 cited entities from 3,000-entity vault (500 iters) | **27.7 µs** | 29.0 µs | 44.9 µs | **~36,145 lookups/s** | `python3 benchmarks/benchmark.py` |
+| **Session Roundtrip** | 137 B (Mask + Unmask, 2,000 iters) | **49.3 µs** | 55.8 µs | 84.6 µs | **~20,270 roundtrips/s** | `python3 benchmarks/benchmark.py` |
 
-*(Run `python3 benchmarks/benchmark.py` to reproduce locally).*
+*(Run `python3 benchmarks/benchmark.py` locally to reproduce on your hardware. No unmeasured external SDK figures are included.)*
 
 ---
 
 ## 2. Architecture & Ecosystem Workflow
 
-ZeroLeak provides the data protection and privacy boundary in the **CreativeUnCommons** agent architecture suite. Each tool in the ecosystem operates under a strict **Zero-Third-Party-Dependency Mandate** (Python standard library only), **Sub-Millisecond Execution Budgets**, and **Deterministic Correctness**:
+ZeroLeak provides the data protection and privacy boundary in the **CreativeUnCommons** agent architecture suite. Each tool in the ecosystem operates under a **Zero-Third-Party-Dependency Mandate** for Python (standard library only), **Sub-Millisecond Core Execution Budgets**, and **Deterministic Correctness**:
 
 ```mermaid
 flowchart TD
@@ -84,50 +83,50 @@ flowchart TD
 
 | Package | Role in Unified Stack | Standalone Capability | What You Achieve Together |
 | :--- | :--- | :--- | :--- |
-| **[⚡ ZeroLoop](https://github.com/creativeuncommons/ZeroLoop)** | **Durable Orchestrator** | Event-sourced state machine with crash recovery & async human pauses. | Tasks resume after crashes in $<5\text{ms}$ without double-charging cards, re-sending emails, or burning duplicate tokens. |
-| **[🛡️ ZeroLeak](https://github.com/creativeuncommons/ZeroLeak)** | **Privacy Sentinel** *(This Package)* | Sub-$50\text{µs}$ reversible PII & credential redaction with in-memory vaulted restitution. | Eliminates HIPAA/GDPR/SOC2 blockers; guarantees no real customer PII or raw API keys cross the network boundary to LLMs. |
-| **[🚪 HyperGate](https://github.com/creativeuncommons/HyperGate)** | **Inference Router & Tool Pruner** | Sub-millisecond BM25 inverted index tool pruner, System-1 classifier, and budget kill-switch. | Shrinks 500+ tool schemas down to relevant sets in $<1\text{ms}$ (saving $70\text{--}90\%$ context tokens) and hard-stops runaway agent spend. |
-| **[🔌 ZeroMCP](https://github.com/creativeuncommons/ZeroMCP)** | **Tool Protocol & CAS Engine** | Zero-dependency Model Context Protocol (MCP) runtime (stdio/SSE) with CAS storage. | High-speed ($<25\text{µs}$) tool execution; automatically offloads megabyte tool outputs to CAS so the LLM context never blows up. |
+| **[⚡ ZeroLoop](https://github.com/creativeuncommons/ZeroLoop)** | **Durable Orchestrator** | Event-sourced state machine with crash recovery & async human pauses. | Tasks resume after crashes without double-charging cards, re-sending emails, or burning duplicate tokens. |
+| **[🛡️ ZeroLeak](https://github.com/creativeuncommons/ZeroLeak)** | **Privacy Sentinel** *(This Package)* | Sub-$50\text{µs}$ reversible PII & credential redaction with in-memory vaulted restitution. | Keeps matched PII and raw API keys out of LLM prompts and persisted state logs in `enforce` mode. |
+| **[🚪 HyperGate](https://github.com/creativeuncommons/HyperGate)** | **Inference Router & Tool Pruner** | Sub-millisecond BM25 inverted index tool pruner, System-1 classifier, and budget kill-switch. | Shrinks large tool catalogs down to relevant sets fast and hard-stops runaway agent spend. |
+| **[🔌 ZeroMCP](https://github.com/creativeuncommons/ZeroMCP)** | **Tool Protocol & CAS Engine** | Zero-dependency Model Context Protocol (MCP) runtime (stdio/SSE) with CAS storage. | High-speed tool execution; offloads oversized tool outputs to CAS so LLM context stays bounded. |
 | **[🌲 AgentTrace](https://github.com/creativeuncommons/AgentTrace)** | **Distributed Telemetry & Auditing** | W3C traceparent context propagation, GenAI semantic conventions, and native OTLP export. | Provides distributed end-to-end trace trees of every state change, redaction event, prompt token cost, and tool execution. |
 
 ### Ecosystem Integration Points
-* **ZeroMCP Awareness**: Provides a zero-dependency middleware wrapper for ZeroMCP tool handlers (`@protect_mcp_tool`), ensuring tools receive restored parameters locally while external LLMs only see masked tokens.
-* **HyperGate Awareness**: Plugs directly into `HyperGateRouter` as pre-flight / post-flight middleware (`ZeroLeakHyperGateMiddleware`). HyperGate calculates routing tiers and token costs on sanitized text.
-* **ZeroLoop Awareness**: Guarantees that session journals, state snapshots, and idempotency keys created by ZeroLoop store only sanitized, de-identified tokens.
-* **AgentTrace Awareness**: Integrates with `AgentTracer` (`ZeroLeakTraceTelemetry`) to log de-identification telemetry (`pii.masked_count`, `pii.types_detected`, `pii.restituted_count`) without ever logging sensitive plaintext into `.jsonl` or SQLite spans.
+* **ZeroMCP Awareness**: Provides `@protect_tool` / `@protect_mcp_tool` wrappers so internal handlers execute with restored parameters under trusted `trace_context(...)`, while external callers see defanged and re-masked outputs.
+* **HyperGate Awareness**: Plugs into `HyperGateRouter` via `ZeroLeakHyperGateMiddleware` for pre-flight masking and post-flight restitution.
+* **ZeroLoop Awareness**: Masks structured state before journaling so ZeroLoop WAL snapshots persist synthetic tokens rather than raw detected PII.
+* **AgentTrace Awareness**: Integrates with `AgentTracer` (`ZeroLeakTraceTelemetry`) to log de-identification counts (`pii.masked_count`, `pii.types_detected`, `pii.restituted_count`) without logging plaintext secrets.
 
 ---
 
 ## 3. Production Invariants
 
-1. **Zero External Dependencies**: Pure Python standard library (`re`, `json`, `uuid`, `hashlib`, `secrets`, `math`, `threading`, `dataclasses`, `bisect`). Runs instantly out of the box with zero `pip install`.
-2. **ReDoS Immunity & Checksum Validation**: Non-backtracking regex patterns, Luhn mod-10 algorithm for credit cards, Shannon entropy calculation ($H \ge 3.2$) for arbitrary high-entropy credentials.
+1. **Zero External Dependencies**: Pure Python standard library (`re`, `json`, `uuid`, `hashlib`, `secrets`, `math`, `threading`, `dataclasses`, `ipaddress`, `contextvars`, `contextlib`, `asyncio`, `bisect`, `argparse`, `collections`, `functools`, `inspect`, `time`, `os`, `sys`). Runs out of the box with zero `pip install`.
+2. **ReDoS Immunity & Checksum Validation**: Bounded non-backtracking regex patterns, Luhn mod-10 validation for credit cards, stdlib `ipaddress` validation for IPv4 & compressed/full IPv6 addresses, and Shannon entropy ($H \ge 3.3$ across `30–4096` chars of `[A-Za-z0-9_-]`) for generic high-entropy credentials.
 3. **Configurable Sensitivity & Observation Mode**:
-   - `mode="enforce"`: Actively tokenizes and restores.
-   - `mode="observe"`: Non-destructive staging mode logging compliance advisories on what *would* be masked.
-4. **Ephemeral Vault Safety & Zero Disk Leakage**: Strict volatile memory per `trace_id` with automatic sliding TTL cleanup (default: 30 minutes). Zero serialization to disk or swap.
-5. **Organization-Specific Custom Entity Rules**: Extensible `CustomEntityRule` engine allowing enterprises to define bespoke PII (e.g. Healthcare MRNs, Internal Financial IDs, proprietary tokens) with custom check-digit validators, entropy thresholds, declarative JSON rule packs, and zero-code environment auto-discovery (`ZEROLEAK_CUSTOM_RULES_PATH`).
-6. **High-Density Table Scaling & Bounded Memory**: Capable of ingesting massive tables (1,000+ rows / 3,000+ entities) with $O(M \log M)$ bisect interval scheduling in 22 ms, consuming $< 27\text{ MB}$ total process RAM ($\sim 250\text{ bytes}$ per vaulted entity).
-7. **Fourfold Spillover Immunity**: Formally guarantees zero cross-tenant session leakage, zero co-reference token collisions via salted SHA-256 deduplication, zero disk/swap persistence, and automatic defanging of indirect prompt injection payloads.
+   - `mode="enforce"`: Actively masks entities matched by enabled built-in and custom rules, escapes pre-existing `[TYPE_N]` literals (`[LITERAL_TOKEN_N]`), and supports single-pass restitution.
+   - `mode="observe"`: Dry-run staging mode that leaves text unchanged (so callers must treat text returned in `observe` mode as raw plaintext) and logs secret-free hashed advisories (`entity_type`, character length, 8-hex-char salted SHA-256 prefix) capped at `100` per receipt.
+4. **Ephemeral Vault Safety & Zero Disk Serialization**: Volatile RAM storage partitioned per `trace_id` with monotonic sliding TTL cleanup (default: `1800` seconds), locked expiry-before-read/refresh checks, and detached `VaultEntry` audit copies. ZeroLeak never serializes vault mappings to disk (`--test` also hides raw plaintext and mappings by default unless `--unsafe-show-plaintext` is passed for synthetic local diagnostics); operators remain responsible for host swap encryption, core dumps, and downstream application logging.
+5. **Organization-Specific Custom Entity Rules**: Extensible `CustomEntityRule` engine allowing enterprises to define custom rules with algorithmic validators, per-rule entropy thresholds, declarative JSON packs, and fail-fast environment auto-discovery (`ZEROLEAK_CUSTOM_RULES_PATH`).
+6. **High-Density Table Scaling & Bounded Inputs/Capacity**: Sweep-line interval union merging processes 1,000-row / 3,000-entity tables in `24.85 ms` (`p50`), while input bounds (`_MAX_SCAN_CHARS = 2,000,000`, `_MAX_UNMASK_CHARS = 4,000,000`, object node/char limits, `1 MiB` rule pack cap -> `ZeroLeakInputLimitExceeded`) and `ZEROLEAK_MAX_ENTRIES` (default `50,000` -> `ZeroLeakCapacityExceeded`) bound RAM consumption.
+7. **Fourfold Spillover Protection**: Enforces caller-bound `trace_id` isolation (plus optional `ZEROLEAK_SESSION_NONCE_TOKENS=1` unguessable per-session tokens and trusted `trace_context` binding for `@protect_tool`), per-vault 256-bit cryptographic salting + retired counter watermarks across evictions, zero vault disk persistence, and prompt-injection defanging on both string values and dictionary keys.
 
 ---
 
 ## 4. Multi-Language Implementations (Python & Rust)
 
-ZeroLeak is provided in both a zero-dependency Python standard library edition and a high-performance native Rust core:
+ZeroLeak is provided in both a zero-dependency Python standard library edition and a native Rust core:
 
-| Implementation | Location | Dependencies | Latency (p50) | Throughput | Use Case |
+| Implementation | Location | Dependencies | Measured Latency ($p_{50}$) | Throughput | Use Case |
 | :--- | :--- | :--- | :---: | :---: | :--- |
-| **`zeroleak-py`** | `zeroleak-py/zeroleak.py` | Pure Python stdlib (0 deps) | $42.4\text{ µs}$ | $\sim 23,500\text{ ops/sec}$ | Standard agent loops, Python gateways, zero-install deployment |
-| **`zeroleak-rs`** | `zeroleak-rs/` | Rust stdlib + serde, sha2, regex | $< 5.0\text{ µs}$ | $\sim 200,000+\text{ ops/sec}$ | High-throughput reverse proxies, edge sidecars, Rust agent runtimes |
+| **`zeroleak-py`** | `zeroleak-py/zeroleak.py` | Pure Python stdlib (0 deps) | **46.5 µs** *(Small 137 B)* | **~21,486 req/s** | Agent loops, Python gateways, zero-install deployment |
+| **`zeroleak-rs`** | `zeroleak-rs/` | Rust stdlib + `regex`, `serde`, `serde_json`, `sha2`, `rand` | *Build locally via `cargo build --release`* | *Run local binary* | High-throughput reverse proxies, edge sidecars, Rust runtimes |
 
 ### Building and Running the Rust Core
 ```bash
-# Build release binary
+# Build release binary (requires Rust/Cargo toolchain)
 cd zeroleak-rs && cargo build --release
 
-# Run interactive masking verification
-./target/release/zeroleak --test "Contact John at john@acme.com with API key sk-live-982138402100000000000000"
+# Run interactive masking verification (plaintext redacted by default)
+./target/release/zeroleak --test 'Contact John at john@acme.com with API key sk-live-982138402100000000000000'
 
 # Inspect active detectors & allowlist
 ./target/release/zeroleak --list-entities
@@ -138,14 +137,14 @@ cd zeroleak-rs && cargo build --release
 ## 5. Quick-Test & Verification
 
 ```bash
-# Developer Quick-Test
-python3 zeroleak-py/zeroleak.py --test "Contact John at john@acme.com with key sk-live-982138402100000000000000"
+# Developer Quick-Test (pass --unsafe-show-plaintext only for synthetic local checks)
+python3 zeroleak-py/zeroleak.py --test 'Contact John at john@acme.com with key sk-live-982138402100000000000000'
 
-# Run automated production grader & test suites
-./scripts/zeroleak-check
+# Run automated production grader, security audit, and unit suites
+./scripts/zeroleak-check --audit
 ```
 
-See [USAGE.md](USAGE.md) for full developer integration guides and [SPECIFICATION.md](SPECIFICATION.md) for protocol details.
+See [USAGE.md](USAGE.md) for developer integration guides and [SPECIFICATION.md](SPECIFICATION.md) for protocol and state-machine specifications.
 
 ---
 

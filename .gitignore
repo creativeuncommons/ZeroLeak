@@ -3,6 +3,8 @@ __pycache__/
 *$py.class
 *.so
 .DS_Store
+target/
+Cargo.lock
 dist/
 build/
 *.egg-info/

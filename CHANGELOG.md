@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Recursive structured de-identification: `mask_object(obj, trace_id)` and `unmask_object(obj, trace_id)`.
 - **Mathematical Checksums & Entropy Solvers**:
   - Standard Luhn algorithm (Mod-10) checksum for credit card validation (Visa, Mastercard, Amex, Discover).
-  - Shannon entropy solver ($H \ge 3.2$) for generic secret token extraction.
+  - Shannon entropy solver ($H \ge 3.3$) for generic high-entropy secret token extraction (`30–4096` chars).
   - Strict IPv4 octet bounds validation ($0 \le \text{octet} \le 255$, disallowing non-zero leading zeros).
 - **Entity Detectors**:
   - `EMAIL`: RFC 5322 bounded-length ReDoS-immune regex.

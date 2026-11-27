@@ -1,5 +1,6 @@
 use regex::Regex;
 use std::collections::{HashMap, HashSet};
+use std::net::Ipv6Addr;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EntityMatch {
@@ -57,7 +58,7 @@ pub fn is_valid_ipv4(ip: &str) -> bool {
         return false;
     }
     for p in parts {
-        if p.len() > 1 && p.starts_with('0') {
+        if p.is_empty() || (p.len() > 1 && p.starts_with('0')) {
             return false;
         }
         match p.parse::<u16>() {
@@ -66,6 +67,34 @@ pub fn is_valid_ipv4(ip: &str) -> bool {
         }
     }
     true
+}
+
+pub fn is_valid_ipv6(ip: &str) -> bool {
+    if ip.is_empty() || !ip.contains(':') || ip.contains('%') {
+        return false;
+    }
+    ip.parse::<Ipv6Addr>().is_ok()
+}
+
+pub fn is_valid_ssn(val: &str) -> bool {
+    let bytes = val.as_bytes();
+    if bytes.len() != 11 || bytes[3] != b'-' || bytes[6] != b'-' {
+        return false;
+    }
+    let area = &val[0..3];
+    let group = &val[4..6];
+    let serial = &val[7..11];
+    if area == "000" || area == "666" || area.starts_with('9') {
+        return false;
+    }
+    if group == "00" || serial == "0000" {
+        return false;
+    }
+    true
+}
+
+fn is_ip_boundary_byte(b: u8) -> bool {
+    !(b.is_ascii_alphanumeric() || b == b'.' || b == b':')
 }
 
 pub struct EntityPatterns {
@@ -86,14 +115,16 @@ impl Default for EntityPatterns {
         Self {
             email: Regex::new(r"\b[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,24}\b").unwrap(),
             phone: Regex::new(r"(?:\+?1[-.\s]?)?\(?([2-9]\d{2})\)?[-.\s]?([2-9]\d{2})[-.\s]?(\d{4})\b").unwrap(),
-            ssn: Regex::new(r"\b(?!000|666|9\d{2})(\d{3})-(?!00)(\d{2})-(?!0000)(\d{4})\b").unwrap(),
+            ssn: Regex::new(r"\b(\d{3})-(\d{2})-(\d{4})\b").unwrap(),
             credit_card: Regex::new(r"\b(?:\d{4}[-\s]?){3}\d{1,7}\b|\b\d{13,19}\b").unwrap(),
-            ip_address: Regex::new(r"\b(?:\d{1,3}\.){3}\d{1,3}\b|\b(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}\b").unwrap(),
+            ip_address: Regex::new(
+                r"\b(?:\d{1,3}\.){3}\d{1,3}\b|(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f:.]{0,15}"
+            ).unwrap(),
             api_key: Regex::new(r"\bAKIA[0-9A-Z]{16}\b|\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36,255}\b|\bgithub_pat_[A-Za-z0-9_]{82}\b|\bsk-[a-zA-Z0-9_-]{20,}\b|\bsk-proj-[a-zA-Z0-9_-]{40,}\b|\b[sr]k_(?:live|test)_[0-9a-zA-Z]{24,32}\b|\bxox[baprs]-[0-9]{10,13}-[0-9]{10,13}[a-zA-Z0-9-]*\b|\bAIza[0-9A-Za-z\-_]{35}\b|\bsk-ant-[a-zA-Z0-9_-]{20,}\b").unwrap(),
             bearer: Regex::new(r"(?i)\bBearer\s+([A-Za-z0-9\-._~+/]+=*)").unwrap(),
-            jwt: Regex::new(r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{10,}\b").unwrap(),
+            jwt: Regex::new(r"\beyJ[A-Za-z0-9_-]{8,4096}\.eyJ[A-Za-z0-9_-]{8,8192}\.[A-Za-z0-9_-]{10,1024}\b").unwrap(),
             crypto: Regex::new(r"\b0x[a-fA-F0-9]{40}\b|\b[13][a-km-zA-HJ-NP-Z1-9]{25,34}\b|\bbc1[a-z0-9]{39,59}\b").unwrap(),
-            secret_candidate: Regex::new(r"\b[A-Za-z0-9_\-]{24,128}\b").unwrap(),
+            secret_candidate: Regex::new(r"\b[A-Za-z0-9_\-]{30,4096}\b").unwrap(),
         }
     }
 }
@@ -105,6 +136,11 @@ impl EntityPatterns {
         enabled_entities: &HashSet<String>,
         allowlist: &HashSet<String>,
     ) -> Vec<EntityMatch> {
+        let canonical_ipv6_allowlist: HashSet<String> = allowlist
+            .iter()
+            .filter_map(|a| a.parse::<Ipv6Addr>().ok().map(|ip| ip.to_string().to_lowercase()))
+            .collect();
+
         let is_allowed = |val: &str, etype: &str| -> bool {
             if allowlist.is_empty() {
                 return false;
@@ -117,6 +153,17 @@ impl EntityPatterns {
                 if let Some((_, dom)) = lowered.rsplit_once('@') {
                     return allowlist.iter().any(|a| !a.is_empty() && (lowered == *a || dom == *a || dom.ends_with(&format!(".{}", a))));
                 }
+            }
+            if etype == "IP_ADDRESS" {
+                if allowlist.contains(&lowered) {
+                    return true;
+                }
+                if lowered.contains(':') {
+                    if let Ok(ip) = lowered.parse::<Ipv6Addr>() {
+                        return canonical_ipv6_allowlist.contains(&ip.to_string().to_lowercase());
+                    }
+                }
+                return false;
             }
             allowlist.iter().any(|a| !a.is_empty() && lowered == *a)
         };
@@ -153,11 +200,11 @@ impl EntityPatterns {
             }
         }
 
-        // 3. SSN
+        // 3. SSN (area/group/serial validation in Rust)
         if enabled_entities.contains("SSN") {
             for m in self.ssn.find_iter(text) {
                 let val = m.as_str();
-                if !is_allowed(val, "SSN") {
+                if is_valid_ssn(val) && !is_allowed(val, "SSN") {
                     matches.push(EntityMatch {
                         start: m.start(),
                         end: m.end(),
@@ -184,20 +231,46 @@ impl EntityPatterns {
             }
         }
 
-        // 5. IP Address
+        // 5. IP Address (IPv4 + full/compressed IPv6)
         if enabled_entities.contains("IP_ADDRESS") {
+            let bytes = text.as_bytes();
             for m in self.ip_address.find_iter(text) {
-                let val = m.as_str();
-                if val.contains('.') && !is_valid_ipv4(val) {
-                    continue;
-                }
-                if !is_allowed(val, "IP_ADDRESS") {
-                    matches.push(EntityMatch {
-                        start: m.start(),
-                        end: m.end(),
-                        entity_type: "IP_ADDRESS".to_string(),
-                        raw_value: val.to_string(),
-                    });
+                let start = m.start();
+                let mut end = m.end();
+                let raw_slice = m.as_str();
+                if raw_slice.contains(':') {
+                    let raw_end = end;
+                    if start > 0 && !is_ip_boundary_byte(bytes[start - 1]) {
+                        continue;
+                    }
+                    if raw_end < bytes.len() && !is_ip_boundary_byte(bytes[raw_end]) {
+                        continue;
+                    }
+                    let mut val = raw_slice;
+                    while val.ends_with('.') || (val.ends_with(':') && !val.ends_with("::")) {
+                        val = &val[..val.len() - 1];
+                        end -= 1;
+                    }
+                    if !is_valid_ipv6(val) {
+                        continue;
+                    }
+                    if !is_allowed(val, "IP_ADDRESS") {
+                        matches.push(EntityMatch {
+                            start,
+                            end,
+                            entity_type: "IP_ADDRESS".to_string(),
+                            raw_value: val.to_string(),
+                        });
+                    }
+                } else if raw_slice.contains('.') {
+                    if is_valid_ipv4(raw_slice) && !is_allowed(raw_slice, "IP_ADDRESS") {
+                        matches.push(EntityMatch {
+                            start,
+                            end,
+                            entity_type: "IP_ADDRESS".to_string(),
+                            raw_value: raw_slice.to_string(),
+                        });
+                    }
                 }
             }
         }
@@ -279,18 +352,23 @@ impl EntityPatterns {
             }
         }
 
-        // Deduplicate & sort: start ascending, length descending
+        // Sort start ascending, length descending, then union-merge overlapping spans cleanly
         matches.sort_by(|a, b| a.start.cmp(&b.start).then_with(|| (b.end - b.start).cmp(&(a.end - a.start))));
 
-        let mut filtered: Vec<EntityMatch> = Vec::new();
-        let mut last_end = 0;
+        let mut merged: Vec<EntityMatch> = Vec::new();
         for m in matches {
-            if m.start >= last_end {
-                last_end = m.end;
-                filtered.push(m);
+            if let Some(last) = merged.last_mut() {
+                if m.start < last.end {
+                    if m.end > last.end {
+                        last.end = m.end;
+                        last.raw_value = text[last.start..last.end].to_string();
+                    }
+                    continue;
+                }
             }
+            merged.push(m);
         }
 
-        filtered
+        merged
     }
 }

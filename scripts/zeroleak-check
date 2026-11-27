@@ -7,17 +7,21 @@ Usage:
 
 Audits:
 1. Zero external runtime dependencies in zeroleak-py.
-2. Unit tests and roundtrip fidelity.
-3. ReDoS stress limits.
-4. Bridge integrity (HyperGate, ZeroMCP, AgentTrace).
+2. Unit & integration test discovery across tests/test_*.py.
+3. Rust crate structure (and cargo check if installed).
+4. Optional --audit security checks: AST call safety, path-leak scan,
+   ReDoS latency budget, entropy threshold calibration, and zero-disk isolation.
 """
 
 import sys
 import os
+import re
 import ast
+import time
+import shutil
+import tempfile
 import argparse
 import subprocess
-import time
 
 if sys.platform == "win32" or getattr(sys.stdout, "encoding", None) != "utf-8":
     try:
@@ -28,18 +32,30 @@ if sys.platform == "win32" or getattr(sys.stdout, "encoding", None) != "utf-8":
 
 SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(SCRIPTS_DIR)
-ZEROLEAK_PY = os.path.join(PROJECT_ROOT, "zeroleak-py", "zeroleak.py")
+ZEROLEAK_PY_DIR = os.path.join(PROJECT_ROOT, "zeroleak-py")
+ZEROLEAK_PY = os.path.join(ZEROLEAK_PY_DIR, "zeroleak.py")
 
 STD_MODULES = {
     "os", "sys", "re", "json", "time", "math", "uuid", "secrets", "hashlib",
     "threading", "argparse", "collections", "dataclasses", "typing", "datetime",
-    "contextlib", "functools", "copy", "unittest", "contextvars", "inspect", "bisect"
+    "contextlib", "functools", "copy", "unittest", "contextvars", "inspect",
+    "bisect", "asyncio", "ipaddress",
 }
 
-def audit_dependencies(verbose=False):
-    print("🔍 Auditing Runtime Dependencies in zeroleak.py...")
+FORBIDDEN_AST_CALLS = {"eval", "exec", "compile", "__import__"}
+FORBIDDEN_MODULES = {
+    "pickle", "cPickle", "marshal", "shelve", "subprocess", "socket",
+    "urllib", "http", "ftplib", "telnetlib", "xmlrpc",
+}
+PATH_LEAK_RE = re.compile(r"(?:/Users/[A-Za-z0-9._-]+/|/home/[A-Za-z0-9._-]+/|C:\\\\Users\\\\[A-Za-z0-9._-]+\\\\)")
+
+
+def audit_dependencies(*, summary: bool = False, verbose: bool = False) -> bool:
+    if not summary:
+        print("🔍 Auditing Runtime Dependencies in zeroleak.py...")
     with open(ZEROLEAK_PY, "r", encoding="utf-8") as f:
-        tree = ast.parse(f.read(), filename=ZEROLEAK_PY)
+        source = f.read()
+    tree = ast.parse(source, filename=ZEROLEAK_PY)
 
     disallowed = set()
     for node in ast.walk(tree):
@@ -48,41 +64,55 @@ def audit_dependencies(verbose=False):
                 root_pkg = alias.name.split(".")[0]
                 if root_pkg not in STD_MODULES:
                     disallowed.add(root_pkg)
-        elif isinstance(node, ast.ImportFrom):
-            if node.module:
-                root_pkg = node.module.split(".")[0]
-                if root_pkg not in STD_MODULES:
-                    disallowed.add(root_pkg)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            root_pkg = node.module.split(".")[0]
+            if root_pkg not in STD_MODULES:
+                disallowed.add(root_pkg)
 
     if disallowed:
-        print(f"  ❌ Disallowed external dependencies found: {disallowed}")
+        print(f"  ❌ Disallowed external/non-approved dependencies found: {sorted(disallowed)}")
         return False
-    print("  ✅ ZERO external dependencies verified (Pure Standard Library Core).")
+    if verbose and not summary:
+        print(f"  • Checked {len(STD_MODULES)} allowlisted Python stdlib modules.")
+    if not summary:
+        print("  ✅ ZERO external dependencies verified (Pure Standard Library Core).")
     return True
 
-def run_tests(verbose=False):
-    print("\n🧪 Running Unit & Integration Test Suites...")
-    t0 = time.time()
-    
-    test_files = [
-        os.path.join(PROJECT_ROOT, "tests", "test_zeroleak.py"),
-        os.path.join(PROJECT_ROOT, "tests", "test_bridges.py"),
-    ]
-    for tf in test_files:
-        res = subprocess.run([sys.executable, tf], capture_output=True, text=True)
-        if res.returncode != 0:
-            print(f"  ❌ Test failed: {os.path.basename(tf)}")
+
+def run_tests(*, summary: bool = False, verbose: bool = False) -> bool:
+    if not summary:
+        print("\n🧪 Running Unit & Integration Test Suites...")
+    t0 = time.perf_counter()
+    tests_dir = os.path.join(PROJECT_ROOT, "tests")
+    cmd = [sys.executable, "-m", "unittest", "discover", "-s", tests_dir, "-p", "test_*.py"]
+    if verbose:
+        cmd.append("-v")
+
+    env = os.environ.copy()
+    env["ZEROLEAK_CHECK_ACTIVE"] = "1"
+    res = subprocess.run(cmd, cwd=PROJECT_ROOT, capture_output=True, text=True, env=env)
+    duration_ms = (time.perf_counter() - t0) * 1000.0
+    if res.returncode != 0:
+        print("  ❌ ZeroLeak test suite FAILED.")
+        if res.stdout:
             print(res.stdout)
+        if res.stderr:
             print(res.stderr)
-            return False
-        print(f"  ✅ {os.path.basename(tf)} passed.")
+        return False
 
-    duration = (time.time() - t0) * 1000.0
-    print(f"  ⏱️  All test suites passed in {duration:.1f} ms.")
+    if not summary:
+        if verbose:
+            if res.stdout:
+                print(res.stdout.rstrip())
+            if res.stderr:
+                print(res.stderr.rstrip())
+        print(f"  ✅ All tests in tests/test_*.py passed in {duration_ms:.1f} ms.")
     return True
 
-def audit_rust_crate(verbose=False):
-    print("\n🦀 Auditing Rust Crate zeroleak-rs...")
+
+def audit_rust_crate(*, summary: bool = False, verbose: bool = False) -> bool:
+    if not summary:
+        print("\n🦀 Auditing Rust Crate zeroleak-rs...")
     rs_dir = os.path.join(PROJECT_ROOT, "zeroleak-rs")
     cargo_toml = os.path.join(rs_dir, "Cargo.toml")
     if not os.path.exists(cargo_toml):
@@ -96,50 +126,181 @@ def audit_rust_crate(verbose=False):
             print(f"  ❌ zeroleak-rs/src/{src} missing!")
             return False
 
-    import shutil
     if shutil.which("cargo"):
-        print("  ⚙️  Running cargo check on zeroleak-rs...")
+        if not summary:
+            print("  ⚙️  Running cargo check on zeroleak-rs...")
         res = subprocess.run(["cargo", "check"], cwd=rs_dir, capture_output=True, text=True)
         if res.returncode != 0:
             print(f"  ❌ cargo check failed:\n{res.stderr}")
             return False
-        print("  ✅ cargo check PASSED.")
+        if verbose and res.stderr and not summary:
+            print(res.stderr.rstrip())
+        if not summary:
+            print("  ✅ cargo check PASSED.")
     else:
-        print("  ✅ zeroleak-rs sources and Cargo manifest verified (cargo not present on local host).")
+        if not summary:
+            print("  ✅ zeroleak-rs sources and Cargo manifest verified (cargo not present on local host).")
 
     return True
+
+
+def audit_security_and_entropy(*, summary: bool = False, verbose: bool = False) -> bool:
+    if not summary:
+        print("\n🔐 Running Deep Security, AST, Path-Leak, ReDoS & Zero-Disk Audits...")
+
+    # 1. AST Call & Deserializer Audit
+    with open(ZEROLEAK_PY, "r", encoding="utf-8") as f:
+        tree = ast.parse(f.read(), filename=ZEROLEAK_PY)
+
+    bad_calls = []
+    bad_imports = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            if node.func.id in FORBIDDEN_AST_CALLS:
+                bad_calls.append((node.func.id, node.lineno))
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name.split(".")[0] in FORBIDDEN_MODULES:
+                    bad_imports.append(alias.name)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            if node.module.split(".")[0] in FORBIDDEN_MODULES:
+                bad_imports.append(node.module)
+
+    if bad_calls or bad_imports:
+        print(f"  ❌ AST security violation: bad_calls={bad_calls}, bad_imports={bad_imports}")
+        return False
+    if verbose and not summary:
+        print("  • AST check: 0 forbidden dynamic calls or unsafe modules.")
+
+    # 2. Hardcoded Local Machine Path Leak Scan
+    scan_targets = [
+        ZEROLEAK_PY,
+        os.path.join(PROJECT_ROOT, "scripts", "zeroleak-check"),
+        os.path.join(PROJECT_ROOT, "README.md"),
+        os.path.join(PROJECT_ROOT, "SPECIFICATION.md"),
+        os.path.join(PROJECT_ROOT, "USAGE.md"),
+    ]
+    for rs_file in ("lib.rs", "main.rs", "detectors.rs", "vault.rs", "firewall.rs"):
+        scan_targets.append(os.path.join(PROJECT_ROOT, "zeroleak-rs", "src", rs_file))
+
+    path_leaks = []
+    for fpath in scan_targets:
+        if os.path.isfile(fpath):
+            with open(fpath, "r", encoding="utf-8") as f:
+                content = f.read()
+            if PATH_LEAK_RE.search(content):
+                path_leaks.append(os.path.relpath(fpath, PROJECT_ROOT))
+
+    if path_leaks:
+        print(f"  ❌ Hardcoded home/user path leak found in: {path_leaks}")
+        return False
+    if verbose and not summary:
+        print(f"  • Path-leak scan: 0 leaks across {len(scan_targets)} source/doc files.")
+
+    # 3. Runtime Entropy, ReDoS Budget, Secret-Free Observe, & Zero-Disk Write Isolation
+    if ZEROLEAK_PY_DIR not in sys.path:
+        sys.path.insert(0, ZEROLEAK_PY_DIR)
+    from zeroleak import ZeroLeak, shannon_entropy  # noqa: E402
+
+    low_tok = "a" * 32
+    high_tok = "acme_sec_xK9qL2mP8vW1zY4j7bN3cR5t"
+    if shannon_entropy(low_tok) >= 3.3 or shannon_entropy(high_tok) < 3.3:
+        print("  ❌ Entropy calibration check failed.")
+        return False
+
+    adversarial_inputs = [
+        "a" * 3000 + "@",
+        "1" * 3000 + "-",
+        "Bearer " + "A" * 3000 + "@",
+        "2001:db8:" * 400 + "z",
+        ("alice@corp-secret.io 4532-0151-1283-0366 " * 250),
+    ]
+    engine = ZeroLeak(mode="enforce")
+    t0 = time.perf_counter()
+    for idx, payload in enumerate(adversarial_inputs):
+        tid = f"audit_redos_{idx}"
+        masked = engine.mask(payload, trace_id=tid)
+        restored = engine.unmask(masked, trace_id=tid)
+        if restored != payload:
+            print(f"  ❌ Adversarial ReDoS/roundtrip fidelity mismatch on vector {idx}.")
+            return False
+    redos_ms = (time.perf_counter() - t0) * 1000.0
+    if redos_ms >= 300.0:
+        print(f"  ❌ ReDoS stress time exceeded 300ms budget: {redos_ms:.2f}ms")
+        return False
+    if verbose and not summary:
+        print(f"  • ReDoS stress latency: {redos_ms:.2f} ms (< 300 ms budget).")
+
+    obs_engine = ZeroLeak(mode="observe")
+    secret_raw = "topsecret@enterprise-audit.org"
+    obs_out = obs_engine.mask(f"Contact {secret_raw}", trace_id="audit_obs")
+    receipt = obs_engine.get_audit_receipt("audit_obs")
+    if obs_out != f"Contact {secret_raw}" or not receipt or secret_raw[:3] in " ".join(receipt.advisories):
+        print("  ❌ Observe-mode secret-free advisory invariant failed.")
+        return False
+
+    with tempfile.TemporaryDirectory() as tmpd:
+        prev_cwd = os.getcwd()
+        try:
+            os.chdir(tmpd)
+            disk_engine = ZeroLeak(mode="enforce")
+            m = disk_engine.mask("User bob@private.org SSN 123-45-6789", trace_id="disk_chk")
+            _ = disk_engine.unmask(m, trace_id="disk_chk")
+            leftover = os.listdir(tmpd)
+        finally:
+            os.chdir(prev_cwd)
+        if leftover:
+            print(f"  ❌ Zero-disk-write invariant failed; unexpected files created: {leftover}")
+            return False
+    if verbose and not summary:
+        print("  • Zero-disk-write & secret-free observe invariants verified.")
+
+    if not summary:
+        print(f"  ✅ Security, Entropy, ReDoS ({redos_ms:.2f} ms), and Zero-Disk Audits PASSED.")
+    return True
+
 
 def main():
     parser = argparse.ArgumentParser(
         description="ZeroLeak CI Verification & Grader Script for Zero-Dependency Compliance"
     )
     parser.add_argument("--summary", action="store_true", help="Print summary verification verdict only")
-    parser.add_argument("--audit", action="store_true", help="Run in-depth security and entropy audit")
-    parser.add_argument("--verbose", action="store_true", help="Verbose test failure details")
+    parser.add_argument("--audit", action="store_true", help="Run in-depth security, ReDoS, path-leak, and entropy audit")
+    parser.add_argument("--verbose", action="store_true", help="Verbose per-check & test execution output")
     args = parser.parse_args()
 
-    print("=" * 60)
-    print("        ZEROLEAK PRODUCTION READINESS AUDIT")
-    print("=" * 60)
-    
-    dep_ok = audit_dependencies(verbose=args.verbose)
-    rust_ok = audit_rust_crate(verbose=args.verbose)
-    test_ok = run_tests(verbose=args.verbose)
-    
-    print("\n" + "=" * 60)
-    if dep_ok and rust_ok and test_ok:
+    if not args.summary:
+        print("=" * 60)
+        print("        ZEROLEAK PRODUCTION READINESS AUDIT")
+        print("=" * 60)
+
+    dep_ok = audit_dependencies(summary=args.summary, verbose=args.verbose)
+    rust_ok = audit_rust_crate(summary=args.summary, verbose=args.verbose)
+    test_ok = run_tests(summary=args.summary, verbose=args.verbose)
+    audit_ok = audit_security_and_entropy(summary=args.summary, verbose=args.verbose) if args.audit else True
+
+    all_ok = dep_ok and rust_ok and test_ok and audit_ok
+    if not args.summary:
+        print("\n" + "=" * 60)
+    if all_ok:
         print("• Status:                   PASSED")
         print("• Zero External Deps:       100% Verified (Python Stdlib Core)")
         print("• Rust Core Engine:         100% Verified (zeroleak-rs)")
-        print("• Roundtrip Fidelity:       100% Verified")
-        print("• Ephemeral Vault Leakage:  0 Bytes Serialized to Disk")
+        print("• Unit & Bridge Tests:      100% Verified")
+        if args.audit:
+            print("• Deep Security & ReDoS:    100% Verified (AST + Path-Leak + Entropy + Zero-Disk)")
+        else:
+            print("• Security Audit (--audit): Not requested")
         print("🎉 ALL CHECKS PASSED: ZeroLeak is production-ready.")
-        print("=" * 60)
+        if not args.summary:
+            print("=" * 60)
         sys.exit(0)
     else:
         print("❌ AUDIT FAILED: Fix violations above before promotion.")
-        print("=" * 60)
+        if not args.summary:
+            print("=" * 60)
         sys.exit(1)
+
 
 if __name__ == "__main__":
     main()
