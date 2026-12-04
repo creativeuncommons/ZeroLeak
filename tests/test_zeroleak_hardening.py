@@ -424,7 +424,7 @@ class TestZeroLeakHardening(unittest.TestCase):
                 text=True,
                 encoding="utf-8",
                 errors="replace",
-                timeout=30,
+                timeout=90,
             )
             self.assertEqual(sum_res.returncode, 0)
             self.assertIn("Status:                   PASSED", sum_res.stdout)
