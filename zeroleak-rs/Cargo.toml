@@ -3,7 +3,7 @@ name = "zeroleak-rs"
 version = "0.1.0"
 edition = "2021"
 description = "Ultra-fast, zero-overhead reversible PII & secrets sanitization engine in Rust"
-license = "Apache-2.0"
+license = "MIT OR Apache-2.0"
 authors = ["CreativeUnCommons Team"]
 
 [dependencies]
