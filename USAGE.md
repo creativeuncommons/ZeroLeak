@@ -223,6 +223,48 @@ with engine.trace_context("session_001"):
 3. **Zero Vault Disk Persistence**: `SessionVault` stores secrets strictly in RAM (`zero_disk_leakage = true` for vault state). In `mode="observe"`, advisories record only entity type, length, and 8-hex-char salted digests. Operators still remain responsible for OS swap encryption, core-dump configuration, and downstream logs.
 4. **Prompt-Injection Firewall**: `sanitize_tool_output()` and `_sanitize_object()` neutralize indirect prompt injections, ANSI escapes, zero-width vectors, and markdown image exfiltration across strings and dictionary keys before crossing agent boundaries.
 
+### 2.6 Known Security Boundary: Invisible Unicode Evasion (`ZLK-SEC-15`) & Pre-Normalization
+
+**Boundary (`ZLK-SEC-15`):** Adversarial or corrupted inputs can embed invisible Unicode category `Cf` characters (for example zero-width space `U+200B`, `U+200C`, `U+200D`, `U+FEFF`, soft hyphen `U+00AD`) or compatibility fullwidth digits (`\uff11\uff12\uff13-\uff14\uff15-\uff16\uff17\uff18\uff19`) inside SSNs, credit cards, or tokens. Raw ASCII regex detectors will not split or strip hidden `Cf` codepoints unless you normalize first.
+
+**Why This Boundary Exists (Exact Roundtrip Invariant):** Automatically stripping characters or folding `NFKC` inside `ZeroLeak.mask()` would irreversibly alter valid Unicode text and source files, breaking `unmask(mask(x)) == x`. Therefore normalization is opt-in at your untrusted ingress boundary.
+
+| Input Surface | Recommended Strategy | Preserves Arbitrary Unicode? | Blocks `U+200B` / Fullwidth Evasion? |
+| :--- | :--- | :---: | :---: |
+| **Untrusted user prompts, docs, web/RAG text** | Run `normalize_untrusted_text()` before `mask()` | Folds `NFKC` / strips `Cf` | **Yes** (`[SSN_1]` detected) |
+| **Untrusted MCP / external tool responses** | Wrap with `engine.sanitize_tool_output(...)` | Neutralizes `Cf`, ANSI, exfil links | **Yes** |
+| **Trusted source code / binary-safe artifacts** | Call `engine.mask(text)` directly | **100% lossless roundtrip** | Apply at egress if untrusted |
+
+#### Complete Runnable Pre-Normalization Example (Stdlib `unicodedata`)
+
+```python
+import unicodedata
+from zeroleak import ZeroLeak
+
+def normalize_untrusted_text(text: str) -> str:
+    """Fold compatibility glyphs (NFKC) and strip invisible Unicode format chars (Cf)."""
+    nfkc = unicodedata.normalize("NFKC", text)
+    return "".join(ch for ch in nfkc if unicodedata.category(ch) != "Cf")
+
+engine = ZeroLeak(session_nonce_tokens=False)
+
+# Adversarial payloads containing zero-width U+200B and fullwidth Unicode digits
+evasive_zwsp = "SSN: 123-\u200b45-6789"
+evasive_fullwidth = "SSN: \uff11\uff12\uff13-\uff14\uff15-\uff16\uff17\uff18\uff19"
+
+# Known boundary: unnormalized ingress passes U+200B through verbatim for lossless fidelity
+raw_masked = engine.mask(evasive_zwsp, trace_id="ingress_boundary")
+assert "123-\u200b45-6789" in raw_masked
+
+# Mitigation: normalize untrusted text before calling ZeroLeak.mask()
+safe_zwsp = engine.mask(normalize_untrusted_text(evasive_zwsp), trace_id="ingress_mitigated_1")
+safe_fw = engine.mask(normalize_untrusted_text(evasive_fullwidth), trace_id="ingress_mitigated_2")
+assert safe_zwsp == "SSN: [SSN_1]"
+assert safe_fw == "SSN: [SSN_1]"
+```
+
+For multi-tenant or untrusted channels, pair ingress normalization with `ZEROLEAK_SESSION_NONCE_TOKENS=1` (`session_nonce_tokens=True`) so synthetic tokens carry an unpredictable 8-hex-char per-session nonce (`ZLK-SEC-09`).
+
 ---
 
 ## 3. Ecosystem Bridges

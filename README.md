@@ -109,6 +109,31 @@ flowchart TD
 6. **High-Density Table Scaling & Bounded Inputs/Capacity**: Sweep-line interval union merging processes 1,000-row / 3,000-entity tables in `24.85 ms` (`p50`), while input bounds (`_MAX_SCAN_CHARS = 2,000,000`, `_MAX_UNMASK_CHARS = 4,000,000`, object node/char limits, `1 MiB` rule pack cap -> `ZeroLeakInputLimitExceeded`) and `ZEROLEAK_MAX_ENTRIES` (default `50,000` -> `ZeroLeakCapacityExceeded`) bound RAM consumption.
 7. **Fourfold Spillover Protection**: Enforces caller-bound `trace_id` isolation (plus optional `ZEROLEAK_SESSION_NONCE_TOKENS=1` unguessable per-session tokens and trusted `trace_context` binding for `@protect_tool`), per-vault 256-bit cryptographic salting + retired counter watermarks across evictions, zero vault disk persistence, and prompt-injection defanging on both string values and dictionary keys.
 
+### Known Security Boundaries & Practical Mitigations
+
+> **`ZLK-SEC-15` — Zero-Width & Compatibility Unicode Evasion (Verified Boundary):** Inserting invisible Unicode format characters (Unicode category `Cf`, such as zero-width space `U+200B`, joiners `U+200C`/`U+200D`, or BOM `U+FEFF` inside `"123-\u200b45-6789"`) or fullwidth digits (`"１２３-４５-６７８９"`) breaks ASCII regex token boundaries and evades raw `mask()` calls unless untrusted text is pre-normalized.
+
+* **Why ZeroLeak Does Not Mutate Inputs by Default (Intentional Trade-Off):** `ZeroLeak.mask()` preserves exact bytes/characters so **lossless restitution** (`engine.unmask(engine.mask(x)) == x`) holds on arbitrary source code, YAML, and rich text without silently corrupting formatting.
+* **Mitigation on Untrusted Ingress:** Normalize external/untrusted user prompts, uploaded documents, and RAG chunks before calling `mask()` using Python's stdlib `unicodedata` (`NFKC` folding + stripping `Cf` invisible format characters):
+
+```python
+import unicodedata
+from zeroleak import ZeroLeak
+
+def normalize_untrusted_text(text: str) -> str:
+    """Fold compatibility glyphs (NFKC) and strip invisible Unicode format chars (Cf)."""
+    return "".join(ch for ch in unicodedata.normalize("NFKC", text) if unicodedata.category(ch) != "Cf")
+
+engine = ZeroLeak()
+evasive_ssn = "SSN: 123-\u200b45-6789"
+safe_masked = engine.mask(normalize_untrusted_text(evasive_ssn), trace_id="ingress_01")
+assert safe_masked == "SSN: [SSN_1]"
+```
+
+* **Defense-in-Depth Companions:** Use `sanitize_tool_output()` on untrusted tool return values (already strips zero-width vectors, ANSI escapes, and markdown exfiltration links) and enable `ZEROLEAK_SESSION_NONCE_TOKENS=1` (unguessable surrogate suffixes) across untrusted channels.
+
+See [USAGE.md §2.6](USAGE.md#26-known-security-boundary-invisible-unicode-evasion-zlk-sec-15--pre-normalization) for the full runnable ingress guide and trade-off table.
+
 ---
 
 ## 4. Multi-Language Implementations (Python & Rust)
