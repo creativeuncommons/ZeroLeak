@@ -1557,6 +1557,12 @@ def build_cli_parser() -> argparse.ArgumentParser:
 
 
 def main():
+    if sys.platform == "win32" or getattr(sys.stdout, "encoding", None) != "utf-8":
+        try:
+            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+            sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
     parser = build_cli_parser()
     args = parser.parse_args()
 

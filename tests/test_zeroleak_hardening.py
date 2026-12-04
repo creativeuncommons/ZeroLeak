@@ -316,6 +316,8 @@ class TestZeroLeakHardening(unittest.TestCase):
             [sys.executable, str(ZEROLEAK_SCRIPT), "--custom-rules-file", "/nonexistent/pack.json", "--print-config"],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
         )
         self.assertEqual(res.returncode, 2)
 
@@ -326,6 +328,8 @@ class TestZeroLeakHardening(unittest.TestCase):
             [sys.executable, str(ZEROLEAK_SCRIPT), "--test", f"Contact {secret}"],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
         )
         self.assertEqual(res.returncode, 0)
         self.assertNotIn(secret, res.stdout)
@@ -337,6 +341,8 @@ class TestZeroLeakHardening(unittest.TestCase):
             [sys.executable, str(ZEROLEAK_SCRIPT), "--mode", "observe", "--test", f"Contact {secret}"],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
         )
         self.assertEqual(obs.returncode, 0)
         self.assertIn("Observe-Mode Result", obs.stdout)
@@ -350,6 +356,8 @@ class TestZeroLeakHardening(unittest.TestCase):
             [sys.executable, str(ZEROLEAK_SCRIPT), "--firewall-test", fw_payload],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
         )
         self.assertEqual(fw.returncode, 0)
         self.assertNotIn("\x1b", fw.stdout)
@@ -364,6 +372,8 @@ class TestZeroLeakHardening(unittest.TestCase):
             [sys.executable, str(ZEROLEAK_SCRIPT), "--print-config"],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
         )
         self.assertEqual(cfg.returncode, 0)
         for env_name in (
@@ -412,6 +422,8 @@ class TestZeroLeakHardening(unittest.TestCase):
                 [sys.executable, str(ZEROCONFORMANCE), "--summary"],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=30,
             )
             self.assertEqual(sum_res.returncode, 0)

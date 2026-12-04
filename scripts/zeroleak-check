@@ -90,7 +90,8 @@ def run_tests(*, summary: bool = False, verbose: bool = False) -> bool:
 
     env = os.environ.copy()
     env["ZEROLEAK_CHECK_ACTIVE"] = "1"
-    res = subprocess.run(cmd, cwd=PROJECT_ROOT, capture_output=True, text=True, env=env)
+    env["PYTHONIOENCODING"] = "utf-8"
+    res = subprocess.run(cmd, cwd=PROJECT_ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
     duration_ms = (time.perf_counter() - t0) * 1000.0
     if res.returncode != 0:
         print("  ❌ ZeroLeak test suite FAILED.")
@@ -129,7 +130,7 @@ def audit_rust_crate(*, summary: bool = False, verbose: bool = False) -> bool:
     if shutil.which("cargo"):
         if not summary:
             print("  ⚙️  Running cargo check on zeroleak-rs...")
-        res = subprocess.run(["cargo", "check"], cwd=rs_dir, capture_output=True, text=True)
+        res = subprocess.run(["cargo", "check"], cwd=rs_dir, capture_output=True, text=True, encoding="utf-8", errors="replace")
         if res.returncode != 0:
             print(f"  ❌ cargo check failed:\n{res.stderr}")
             return False
