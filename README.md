@@ -142,7 +142,14 @@ python3 zeroleak-py/zeroleak.py --test 'Contact John at john@acme.com with key s
 
 # Run automated production grader, security audit, and unit suites
 ./scripts/zeroleak-check --audit
+
+# Run standalone high-concurrency & ReDoS/surrogate-exploit suite
+python3 benchmarks/stress_and_security.py
 ```
+
+Verified across both **Apple Silicon (`macOS arm64`)** and **Colab `Linux x86_64` (`Python 3.13.16`)**:
+- **`macOS arm64`:** [STRESS_AND_SECURITY_REPORT.md](benchmarks/STRESS_AND_SECURITY_REPORT.md) / [stress_security_receipt.json](benchmarks/stress_security_receipt.json) — `14/15` blocked (`1` documented U+200B boundary, `0` fails); `15,868.1 sessions/s` across `32` threads, `5,000`-row lossless mask/unmask (`90.79 ms` + `6.1 ms`).
+- **`Linux x86_64`:** [LINUX_X86_64_STRESS_REPORT.md](benchmarks/LINUX_X86_64_STRESS_REPORT.md) / [linux_x86_64_receipt.json](benchmarks/linux_x86_64_receipt.json) — `14/15` blocked (`1` documented U+200B boundary, `0` fails); `4,656.9 sessions/s` across `32` threads, `5,000`-row lossless mask/unmask (`203.79 ms` + `14.17 ms`).
 
 See [USAGE.md](USAGE.md) for developer integration guides and [SPECIFICATION.md](SPECIFICATION.md) for protocol and state-machine specifications.
 

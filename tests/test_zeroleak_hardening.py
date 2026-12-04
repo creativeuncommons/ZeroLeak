@@ -461,6 +461,14 @@ class TestZeroLeakHardening(unittest.TestCase):
         self.assertIsNone(async_exc.__context__)
         self.assertIsNone(async_exc.__cause__)
 
+    def test_subsecond_float_ttl_expiration(self):
+        import time
+        engine = ZeroLeak(mode="enforce", vault_ttl_seconds=0.05)
+        masked = engine.mask("SSN 661-42-8899", trace_id="subsec_ttl_01")
+        self.assertNotIn("661-42-8899", masked)
+        time.sleep(0.08)
+        self.assertNotIn("661-42-8899", engine.unmask(masked, trace_id="subsec_ttl_01"))
+
 
 if __name__ == "__main__":
     unittest.main()

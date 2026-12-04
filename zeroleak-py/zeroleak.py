@@ -362,11 +362,11 @@ class SessionVault:
 
     def __init__(
         self,
-        default_ttl_seconds: int = 1800,
+        default_ttl_seconds: Union[int, float] = 1800,
         max_entries_per_session: Optional[int] = None,
         session_nonce_tokens: Optional[bool] = None,
     ):
-        self.default_ttl = max(1, int(default_ttl_seconds))
+        self.default_ttl = max(0.001, float(default_ttl_seconds))
         if max_entries_per_session is not None:
             self.max_entries_per_session = max(1, int(max_entries_per_session))
         else:
