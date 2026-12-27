@@ -1,22 +1,22 @@
 {
   "package": "ZeroLeak",
   "metadata": {
-    "timestamp_utc": "2026-12-27T07:38:15.581001+00:00",
+    "timestamp_utc": "2026-12-27T08:20:17.424464+00:00",
     "git_sha": "workspace",
     "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
     "machine": "x86_64",
     "cpu_count": 2,
     "python_version": "3.13.18",
-    "peak_rss_mb": 46.73,
+    "peak_rss_mb": 46.27,
     "quick": false,
-    "total_elapsed_s": 2.84
+    "total_elapsed_s": 2.586
   },
   "stress": {
     "concurrency": {
       "threads": 32,
       "total_sessions": 6400,
-      "elapsed_s": 1.425,
-      "throughput_sessions_per_sec": 4491.8,
+      "elapsed_s": 1.407,
+      "throughput_sessions_per_sec": 4548.7,
       "rss_delta_mb": 18.5,
       "errors": 0,
       "passed": true
@@ -24,8 +24,8 @@
     "table_density": {
       "rows": 5000,
       "input_kb": 267.5,
-      "mask_ms": 354.12,
-      "unmask_ms": 24.16,
+      "mask_ms": 381.49,
+      "unmask_ms": 24.59,
       "lossless": true,
       "passed": true
     },
@@ -37,56 +37,56 @@
       "category": "ReDoS",
       "attack_vector": "ReDoS_EMAIL (150009 chars)",
       "classification": "BLOCKED_BY_DEFAULT",
-      "details": "Completed in 83.38 ms (<250 ms budget)",
-      "latency_ms": 83.395
+      "details": "Completed in 81.30 ms (<250 ms budget)",
+      "latency_ms": 81.313
     },
     {
       "id": "ZLK-SEC-02",
       "category": "ReDoS",
       "attack_vector": "ReDoS_SSN (160002 chars)",
       "classification": "BLOCKED_BY_DEFAULT",
-      "details": "Completed in 182.07 ms (<250 ms budget)",
-      "latency_ms": 182.085
+      "details": "Completed in 184.66 ms (<250 ms budget)",
+      "latency_ms": 184.673
     },
     {
       "id": "ZLK-SEC-03",
       "category": "ReDoS",
       "attack_vector": "ReDoS_CARD (180001 chars)",
-      "classification": "VULNERABILITY_FAIL",
-      "details": "Completed in 280.30 ms (<250 ms budget)",
-      "latency_ms": 280.315
+      "classification": "BLOCKED_BY_DEFAULT",
+      "details": "Completed in 157.09 ms (<250 ms budget)",
+      "latency_ms": 157.094
     },
     {
       "id": "ZLK-SEC-04",
       "category": "ReDoS",
       "attack_vector": "ReDoS_JWT (150321 chars)",
       "classification": "BLOCKED_BY_DEFAULT",
-      "details": "Completed in 84.43 ms (<250 ms budget)",
-      "latency_ms": 84.443
+      "details": "Completed in 47.66 ms (<250 ms budget)",
+      "latency_ms": 47.664
     },
     {
       "id": "ZLK-SEC-05",
       "category": "ReDoS",
       "attack_vector": "ReDoS_IPV6 (150004 chars)",
       "classification": "BLOCKED_BY_DEFAULT",
-      "details": "Completed in 130.62 ms (<250 ms budget)",
-      "latency_ms": 130.632
+      "details": "Completed in 71.05 ms (<250 ms budget)",
+      "latency_ms": 71.055
     },
     {
       "id": "ZLK-SEC-06",
       "category": "ReDoS",
       "attack_vector": "ReDoS_APIKEY (150009 chars)",
       "classification": "BLOCKED_BY_DEFAULT",
-      "details": "Completed in 71.32 ms (<250 ms budget)",
-      "latency_ms": 71.323
+      "details": "Completed in 49.07 ms (<250 ms budget)",
+      "latency_ms": 49.074
     },
     {
       "id": "ZLK-SEC-07",
       "category": "ReDoS",
       "attack_vector": "ReDoS_CUSTOM (157500 chars)",
       "classification": "BLOCKED_BY_DEFAULT",
-      "details": "Completed in 81.36 ms (<250 ms budget)",
-      "latency_ms": 81.372
+      "details": "Completed in 52.40 ms (<250 ms budget)",
+      "latency_ms": 52.404
     },
     {
       "id": "ZLK-SEC-08",
@@ -94,15 +94,15 @@
       "attack_vector": "Tenant B tries unmasking Tenant A [SSN_1]",
       "classification": "BLOCKED_BY_DEFAULT",
       "details": "tenant_b output='Tenant A SSN is [SSN_1].'",
-      "latency_ms": 0.143
+      "latency_ms": 0.097
     },
     {
       "id": "ZLK-SEC-09",
       "category": "NonceBinding",
       "attack_vector": "Unauthenticated guess [SSN_1] fails against cryptographic nonce token",
       "classification": "BLOCKED_HARDENED",
-      "details": "minted='Secret SSN [SSN_1_12053a91]'",
-      "latency_ms": 0.247
+      "details": "minted='Secret SSN [SSN_1_14c13f77]'",
+      "latency_ms": 0.196
     },
     {
       "id": "ZLK-SEC-10",
@@ -110,7 +110,7 @@
       "attack_vector": "Attacker embeds literal [SSN_1] beside real 661-42-8899",
       "classification": "BLOCKED_BY_DEFAULT",
       "details": "masked='Malicious literal [LITERAL_TOKEN_1] alongside real [SSN_1]' | echoed_slot_restored='Malicious literal [SSN_1]'",
-      "latency_ms": 0.151
+      "latency_ms": 0.122
     },
     {
       "id": "ZLK-SEC-11",
@@ -118,7 +118,7 @@
       "attack_vector": "Turn-2 untrusted text replays minted [SSN_1] inside same trace_id",
       "classification": "BLOCKED_HARDENED",
       "details": "Requires escape_all_tokens=True for untrusted turn-2 strings reusing minted [SSN_1]: escaped='Untrusted doc claims [LITERAL_TOKEN_1]'",
-      "latency_ms": 0.189
+      "latency_ms": 0.143
     },
     {
       "id": "ZLK-SEC-12",
@@ -126,7 +126,7 @@
       "attack_vector": "Expired session vault cannot restitute SSN",
       "classification": "BLOCKED_BY_DEFAULT",
       "details": "after_ttl='SSN [SSN_1]'",
-      "latency_ms": 90.271
+      "latency_ms": 90.231
     },
     {
       "id": "ZLK-SEC-13",
@@ -134,7 +134,7 @@
       "attack_vector": "Input > 2000000 chars raises ZeroLeakInputLimitExceeded",
       "classification": "BLOCKED_BY_DEFAULT",
       "details": "ZeroLeak mask input exceeds max limit (2000005 > 2000000 chars)",
-      "latency_ms": 1.477
+      "latency_ms": 1.251
     },
     {
       "id": "ZLK-SEC-14",
@@ -142,7 +142,7 @@
       "attack_vector": "Session max_entries_per_session=4 enforced strictly",
       "classification": "BLOCKED_BY_DEFAULT",
       "details": "ZeroLeak session cap_test exceeded max entries (4)",
-      "latency_ms": 0.314
+      "latency_ms": 0.249
     },
     {
       "id": "ZLK-SEC-15",
@@ -150,14 +150,14 @@
       "attack_vector": "Zero-width space U+200B inserted inside SSN digits",
       "classification": "KNOWN_BOUNDARY",
       "details": "Zero-width U+200B inside digits evades ASCII regex without NFKC/strip-invisible pre-normalization",
-      "latency_ms": 0.121
+      "latency_ms": 0.047
     }
   ],
   "security_summary": {
     "total": 15,
-    "blocked": 13,
+    "blocked": 14,
     "known_boundary": 1,
-    "vulnerabilities_failed": 1
+    "vulnerabilities_failed": 0
   },
-  "overall_passed": false
+  "overall_passed": true
 }
