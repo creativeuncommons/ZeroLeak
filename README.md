@@ -88,6 +88,23 @@ flowchart TD
 | **[🚪 HyperGate](https://github.com/creativeuncommons/HyperGate)** | **Inference Router & Tool Pruner** | Sub-millisecond BM25 inverted index tool pruner, System-1 classifier, and budget kill-switch. | Shrinks large tool catalogs down to relevant sets fast and hard-stops runaway agent spend. |
 | **[🔌 ZeroMCP](https://github.com/creativeuncommons/ZeroMCP)** | **Tool Protocol & CAS Engine** | Zero-dependency Model Context Protocol (MCP) runtime (stdio/SSE) with CAS storage. | High-speed tool execution; offloads oversized tool outputs to CAS so LLM context stays bounded. |
 | **[🌲 AgentTrace](https://github.com/creativeuncommons/AgentTrace)** | **Distributed Telemetry & Auditing** | W3C traceparent context propagation, GenAI semantic conventions, and native OTLP export. | Provides distributed end-to-end trace trees of every state change, redaction event, prompt token cost, and tool execution. |
+| **[🔒 ZeroGuard](https://github.com/creativeuncommons/ZeroGuard)** | **Deterministic Policy Firewall** | Sub-millisecond shell argv lexer, `AGENTS.md` linter, killswitch, and surrogate egress blocking. | Blocks masked `[SSN_1]` / `[EMAIL_1]` surrogates from leaving via external egress tools. |
+
+### Standalone `v2.0.0` Quickstart (No Full ZeroStack Required)
+
+Use `ZeroLeak` alone (`PYTHONPATH=zeroleak-py`, `0` third-party Python deps) for Unicode 15.0.0 NFKC + `Cf` provenance masking (`ThreeRepMasker`) and streaming delta restoration (`TextDeltaUnmasker` / `StructuredStreamUnmasker`):
+
+```bash
+PYTHONPATH=zeroleak-py python3 -c '
+from zeroleak import ZeroLeak
+from zeroleak_v2 import ThreeRepMasker
+masker = ThreeRepMasker(ZeroLeak())
+res = masker.mask("SSN 123\u200b-45-6789", trace_id="demo")
+print(res.redacted_transport)
+'
+```
+
+> **Common 2-Package Pairing:** Pair **ZeroLeak + [ZeroGuard](https://github.com/creativeuncommons/ZeroGuard)** (masked prompts + surrogate egress block) or **ZeroLeak + [ZeroMCP](https://github.com/creativeuncommons/ZeroMCP)** (masked MCP tool outputs). Need the full 6-engine stack? See [ZeroStack](https://github.com/creativeuncommons/ZeroStack).
 
 ### Ecosystem Integration Points
 * **ZeroMCP Awareness**: Provides `@protect_tool` / `@protect_mcp_tool` wrappers so internal handlers execute with restored parameters under trusted `trace_context(...)`, while external callers see defanged and re-masked outputs.
