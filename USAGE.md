@@ -2,6 +2,8 @@
 
 ZeroLeak is an ultra-fast, zero-external-dependency, reversible de-identification and security sanitization engine.
 
+> **v2.0 Gate G2 Additions (`zeroleak_v2.py` & `zeroleak-rs`):** Adds 3-representation Unicode 15.0.0 NFKC + `Cf` provenance masking (`ThreeRepMasker`, `1,112,064` scalars verified with `0` Python↔Rust mismatches), `TextDeltaUnmasker`, and `StructuredStreamUnmasker` (OpenAI/Anthropic SSE index-correlated tool JSON buffering, cumulative restore budget, fail-closed `disclosure_authorizer`, and untouched signed `thinking` blocks).
+
 ---
 
 ## 1. Quickstart (CLI)

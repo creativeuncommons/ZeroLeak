@@ -1,5 +1,7 @@
 pub mod detectors;
 pub mod firewall;
+pub mod three_rep;
+pub mod unicode_tables;
 pub mod vault;
 
 use detectors::EntityPatterns;

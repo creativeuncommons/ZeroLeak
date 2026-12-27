@@ -32,6 +32,18 @@ from .zeroleak import (
     DEFAULT_ALLOWLIST,
     __version__,
 )
+from .zeroleak_v2 import (
+    ShadowSegmentMap,
+    MappedSpan,
+    ThreeRepMaskResult,
+    UnmappableProvenanceError,
+    StreamToolJsonError,
+    StreamProtocolError,
+    build_shadow_segments,
+    ThreeRepMasker,
+    TextDeltaUnmasker,
+    StructuredStreamUnmasker,
+)
 
 __all__ = [
     "ZeroLeak",
@@ -59,5 +71,15 @@ __all__ = [
     "PATTERNS",
     "DEFAULT_ENTITIES",
     "DEFAULT_ALLOWLIST",
+    "ShadowSegmentMap",
+    "MappedSpan",
+    "ThreeRepMaskResult",
+    "UnmappableProvenanceError",
+    "StreamToolJsonError",
+    "StreamProtocolError",
+    "build_shadow_segments",
+    "ThreeRepMasker",
+    "TextDeltaUnmasker",
+    "StructuredStreamUnmasker",
     "__version__",
 ]
