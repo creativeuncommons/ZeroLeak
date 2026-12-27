@@ -50,7 +50,10 @@ except ImportError:
     )
 
 try:
-    from zeromcp_jcs import JCSValidationError, parse_json_strict
+    try:
+        from zeromcp_jcs import JCSValidationError, parse_json_strict
+    except ImportError:
+        from zeromcp.zeromcp_jcs import JCSValidationError, parse_json_strict
 except ImportError:  # pragma: no cover - fallback when ZeroLeak is imported standalone
     JCSValidationError = ValueError  # type: ignore[misc,assignment]
     parse_json_strict = None  # type: ignore[assignment]
