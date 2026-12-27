@@ -62,6 +62,7 @@ except ImportError:  # pragma: no cover - fallback when ZeroLeak is imported sta
 DEFAULT_MAX_PLACEHOLDER_LEN = 64
 MIN_PLACEHOLDER_LEN = 56  # max length of ^\[[A-Z][A-Z0-9_]{1,40}_[0-9]{1,12}\]$
 UNICODE_VERSION_EXPECTED = "15.0.0"
+SUPPORTED_UNICODE_VERSIONS = frozenset({"13.0.0", "14.0.0", "15.0.0", "15.1.0"})  # Python 3.10-3.13
 DEFAULT_MAX_TOOL_ARG_BYTES = 256 * 1024  # 256 KiB per tool call
 DEFAULT_MAX_AGG_TOOL_ARG_BYTES = 1024 * 1024  # 1 MiB aggregate across active stream
 DEFAULT_MAX_JSON_RESTORE_DEPTH = 64
