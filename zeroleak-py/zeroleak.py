@@ -56,7 +56,7 @@ def take_bounded_slice(payload: str, max_chars: int = _MAX_SCAN_CHARS) -> str:
     """Bounded stream slice preventing memory exhaustion from unbounded input frames."""
     return payload[:max_chars] if payload else ""
 
-__version__ = "0.1.0"
+__version__ = "2.1.0"
 
 # -----------------------------------------------------------------------------
 # Configuration Constants & Environment Variables
